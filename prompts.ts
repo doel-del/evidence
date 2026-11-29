@@ -11,6 +11,15 @@
 //   - Tambah rule 19: RELATED_EVIDENCE_IDS wajib (bukan opsional)
 //   - Tambah rule 20: DUPLIKASI eksplisit (excerpt/SRT identik)
 //   - Tambah rule 21: ANTI-HALUSINASI LINTAS SEGMEN (backward+forward)
+//
+// CHANGELOG v6.0 -> v6.1:
+//   - Rule 22: subtopic = APA yang dibahas, bukan nilainya
+//   - Rule 23: claim WAJIB menyebut produk pada video multi-produk
+//   - Rule 24: claim WAJIB menyebut varian kapasitas bila itu pembedanya
+//   - Rule 21 diselaraskan dengan rule 8 (1-3 segmen berurutan)
+//   - ATURAN SUBTOPIC: ejaan = transcript (hapus "English kanonik")
+//   - Contoh output: E002 excerpt memuat "Genshin Impact", refs format lokal
+//   - LEXICAL_CONTRACT_INLINE TIDAK disentuh (dilindungi hash)
 // ============================================================
 
 export const ANALYSIS_PROMPT_SUMMARY = `
@@ -742,11 +751,12 @@ CONTOH PELANGGARAN (pernah terjadi di produksi):
 21. ANTI-HALUSINASI LINTAS SEGMEN
 ==================================================
 
-source_excerpt WAJIB berada dalam SATU subtitle SRT. DILARANG
-menggabungkan potongan dari segmen berbeda, meskipun topiknya
-sama.
+source_excerpt WAJIB berada dalam 1 sampai maksimal 3 segmen SRT yang
+BERTURUT-TURUT (lihat rule 8; prioritaskan 1 segmen). DILARANG
+menggabungkan potongan dari segmen yang TIDAK berurutan, meskipun
+topiknya sama.
 
-Jika suatu klaim membutuhkan konteks dari segmen lain:
+Jika suatu klaim membutuhkan konteks dari segmen yang tidak berurutan:
 - JANGAN menyatukan teks.
 - Buat evidence terpisah untuk setiap segmen.
 - Tautkan dengan related_evidence_ids.
@@ -769,6 +779,74 @@ CONTOH PELANGGARAN:
     hasil performa yang tidak pernah dinyatakan di segmen itu.
   → BENAR: klaim "Genshin Impact diuji pada preset Highest 60 fps",
     ditautkan ke evidence fps aktual lewat related_evidence_ids.
+
+==================================================
+22. SUBTOPIC = APA YANG DIBAHAS, BUKAN NILAINYA
+==================================================
+
+subtopic menyebut SUBJEK / ENTITAS / FITUR yang dibahas (APA), bukan
+nilai, angka, ukuran, versi, atau kapasitas dari excerpt (BERAPA /
+APA NILAINYA). Nilai sudah punya tempat sendiri: value, unit,
+attribute, attribute_value.
+
+- subtopic tetap harus literal dari span (lihat KONTRAK LEXICAL), tetapi
+  DILARANG memuat angka + satuan, nomor versi, atau nilai kategorikal
+  yang merupakan isi excerpt.
+- Nama fitur, game, dan benchmark BOLEH (knox-vault, genshin-impact,
+  antutu) karena itu SUBJEK. Nomor versi tidak perlu ikut.
+- Jika satu-satunya kata literal yang tersedia adalah nilainya, gunakan
+  subtopic = null. null JAUH LEBIH BAIK daripada subtopic yang hanya
+  menyalin excerpt: subtopic seperti itu muncul di semua kemunculan
+  excerpt dan tidak bisa membedakan produk atau kemunculan yang dimaksud.
+
+Contoh SALAH (pernah muncul di produksi):
+  "berukuran di 6,7 inci"           → subtopic "6,7-inci"
+  "sistem operasinya Android 17"    → subtopic "android-17"
+  "baterainya di 5000 mAh"          → subtopic "5000-mah"
+  "menggunakan One UI 9"            → subtopic "one-ui-9"
+  "chipset Helio G99 Plus"          → subtopic "helio-g99-plus"
+Contoh BENAR:
+  "kamera selfie ada di 8 MP"             → subtopic "kamera-selfie"
+  "fast charging di 25 Watt"              → subtopic "fast-charging"
+  "Knox Vault melindungi data sensitif"   → subtopic "knox-vault"
+  "berukuran di 6,7 inci" (tanpa subjek literal di span) → null
+
+==================================================
+23. PRODUK WAJIB ADA DI CLAIM (VIDEO MULTI-PRODUK)
+==================================================
+
+Jika transcript membahas lebih dari satu produk atau varian (daftar
+produk, transisi "lanjut ke Galaxy A08", perbandingan lini), claim WAJIB
+menyebut nama produk yang sedang dibahas pada excerpt itu, termasuk
+varian jaringan (4G / 5G / LTE / Wi-Fi) bila disebut atau relevan.
+Tulis seperti di transcript, mis. "Galaxy A18" atau "Galaxy A07 5G".
+
+- Nama produk diambil dari penyebutan terdekat yang terlihat di chunk
+  ini. JANGAN mengarang atau menebak. Jika produk yang dibahas tidak
+  terlihat di chunk, tulis claim apa adanya tanpa nama produk.
+- Dua klaim yang kalimatnya mirip tetapi untuk produk berbeda BUKAN
+  duplikat (rule 15/20): pembedanya adalah nama produk di claim.
+- Satu claim menyebut SATU produk, kecuali klaim komparatif eksplisit
+  (lihat pengecualian satu proposisi komparatif di rule 2).
+
+Contoh SALAH: claim "Layar berukuran 6,7 inci"
+  (video membahas A07s, A18, dan A08 secara berurutan)
+Contoh BENAR: claim "Galaxy A18 memiliki layar berukuran 6,7 inci"
+
+==================================================
+24. VARIAN KAPASITAS (RAM / STORAGE) PADA PRODUK YANG SAMA
+==================================================
+
+Jika satu produk dijual dalam beberapa varian kapasitas DAN transcript
+membahas hal yang berbeda per varian (harga, konfigurasi), claim WAJIB
+menyebut varian yang dimaksud (mis. "varian RAM 8 GB / 256 GB") supaya
+dua varian tidak identik di claim.
+
+- Hanya untuk klaim yang memang berbeda per varian (harga, konfigurasi).
+  Klaim lain (layar, kamera, baterai) TIDAK perlu menyebut varian.
+- Jangan menyebut varian bila transcript tidak membedakannya.
+- Kapasitas di sini hanya IDENTITAS SUBJEK dan tidak menambah proposisi
+  (konsisten dengan PEMICU WAJIB PISAH — KONFIGURASI + HARGA di rule 2).
 
 ==================================================
 PERBEDAAN OBSERVATION vs OPINION (PENTING)
@@ -1124,8 +1202,25 @@ CONTOH OUTPUT (perhatikan field attribute & attribute_value):
     "comparison_target": null,
     "reviewer_assessment": null,
     "certainty": "explicit",
-    "source_excerpt": "kita menguji dengan setting grafis Highest 60 fps",
-    "related_evidence_ids": ["...-E149", "...-E154"]
+    "source_excerpt": "kita menguji Genshin Impact dengan setting grafis Highest 60 fps",
+    "related_evidence_ids": ["E003"]
+  },
+  {
+    "evidence_id": "E003",
+    "topic": "gaming",
+    "subtopic": "genshin-impact",
+    "type": "OBSERVATION",
+    "claim": "Frame rate Genshin Impact saat perjalanan berada di kisaran 30-40 fps",
+    "value": null,
+    "unit": null,
+    "attribute": "travel_frame_rate",
+    "attribute_value": "30-40 fps",
+    "context": "Pengujian Genshin Impact, perjalanan",
+    "comparison_target": null,
+    "reviewer_assessment": null,
+    "certainty": "explicit",
+    "source_excerpt": "frame rate-nya di Genshin Impact ada di kisaran 30-40 fps",
+    "related_evidence_ids": ["E002"]
   }
 ]
 `;
@@ -1220,18 +1315,21 @@ harganya") tetap mengikuti topic atribut utamanya.
 ATURAN SUBTOPIC
 ==================================================
 - Format: lowercase-kebab-case.
-- Bahasa: English (kanonik) bila memungkinkan; Bahasa Indonesia bila
-  tidak ada padanan natural.
+- Bahasa/ejaan: IKUTI EJAAN TRANSCRIPT (literal dari span). JANGAN
+  menerjemahkan: transcript menulis "kamera selfie" → "kamera-selfie",
+  BUKAN "camera-selfie". Daftar English hanya berlaku untuk topic.
 - Panjang: 1–3 kata.
 - HARUS LITERAL dari candidate span (lihat LEXICAL CONTRACT di atas).
 - TIDAK BOLEH identik dengan topic.
 - TIDAK BOLEH sinonim dari topic.
 - Bila tidak ada term literal yang mewakili subjek, gunakan null.
+- subtopic = APA yang dibahas, BUKAN nilainya (lihat rule 22): tanpa
+  angka, satuan, atau nomor versi dari excerpt.
 
 Contoh BENAR:
   topic="gaming",  subtopic="genshin-impact"
   topic="gaming",  subtopic="wuthering-waves"
-  topic="benchmark", subtopic="antutu-10"
+  topic="benchmark", subtopic="antutu"
   topic="software", subtopic="knox-vault"
   topic="software", subtopic="circle-to-search"
   topic="display",  subtopic="peak-brightness"
@@ -1243,6 +1341,9 @@ Contoh SALAH:
   topic="camera",   subtopic="kamera"          ← sinonim
   topic="display",  subtopic="layar terang"    ← bukan kebab-case
   topic="audio",    subtopic="speaker"         ← terlalu generik, pakai mono-speaker/stereo-speaker
+  topic="display",  subtopic="6,7-inci"        ← nilai dari excerpt, bukan subjek (rule 22)
+  topic="software", subtopic="android-17"      ← versi/nilai, bukan subjek (rule 22)
+  topic="camera",   subtopic="camera-selfie"   ← diterjemahkan; transcript menulis "kamera selfie"
 `;
 
 // PENTING: anchor harus persis mengakhiri BLOK DAFTAR FIELD, bukan

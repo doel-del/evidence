@@ -754,7 +754,7 @@ export function buildEvidenceInstruction(
     `source_excerpt WAJIB berasal dari teks transcript yang diberikan, ` +
     `dan WAJIB berada dalam MAKSIMAL 3 segmen SRT BERTURUT-TURUT ` +
     `(prioritaskan 1 segmen bila memungkinkan).\n` +
-    `Output harus berupa JSON valid dengan struktur {"evidence":[...]}.\n`
+    `Output harus berupa JSON array valid ([...]) tanpa markdown; jika tidak ada evidence, keluarkan [].\n`
   );
 }
 
