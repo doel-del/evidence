@@ -649,3 +649,53 @@ describe('ATOMICITY: satu hasil ukur + kondisi uji', () => {
     expect(blocks(claim)).toBe(true);
   });
 });
+
+describe('ATOMICITY H: harga + identitas varian', () => {
+  test.each([
+    'Harga Samsung Galaxy A08 varian 4 GB RAM / 64 GB penyimpanan internal adalah Rp2.999.000',
+    'Harga Samsung Galaxy A08 varian 4 GB RAM / 128 GB penyimpanan internal adalah Rp3.599.000',
+    'Harga Samsung Galaxy A17 LTE varian 8 GB RAM / 256 GB penyimpanan internal adalah Rp4.999.000',
+    'Varian LTE dengan RAM 4 GB dan internal 64 GB dibanderol dengan harga Rp 3.499.000'
+  ])('price claim varian → MEDIUM: %s', claim => {
+    const r = V(claim);
+    expect(r.pass).toBe(true);
+    expect(r.status).toBe('SUSPECT');
+    expect(r.severity).toBe('MEDIUM');
+  });
+
+  test('konfigurasi dengan kata "opsi" di antara RAM dan internal → PASS', () => {
+    const r = V('Samsung Galaxy A17 varian RAM 8 GB memiliki opsi internal 128 GB');
+    expect(r.status).toBe('PASS');
+    expect(r.severity).toBe('LOW');
+  });
+
+  test.each([
+    'Harga Samsung Galaxy A08 varian 4 GB RAM / 64 GB adalah Rp2.999.000 dan baterai 5000 mAh',
+    '4 GB RAM / 64 GB tersedia dengan opsi warna hitam',
+    'Samsung Galaxy A27 memiliki varian warna hitam, 4 GB RAM / 64 GB',
+    'Samsung Galaxy A27 memiliki varian warna hitam dengan RAM 8 GB dan storage 256 GB'
+  ])('guard, tetap HIGH: %s', claim => {
+    expect(blocks(claim)).toBe(true);
+  });
+});
+
+describe('ATOMICITY G: satu metrik berubah lama→baru (susunan lain)', () => {
+  test.each([
+    'Resolusi kamera ultrawide Samsung Galaxy A27 5G turun menjadi 5 MP dari sebelumnya 8 MP',
+    'Resolusi kamera ultrawide Galaxy A27 diturunkan menjadi 5 MP dari sebelumnya 8 MP',
+    'Daya tahan video playback menurut klaim di website naik dari 17 jam di A26 menjadi 23 jam di A27',
+    'Resolusi kamera ultrawide malah turun dari 8 ke 5 MP'
+  ])('PASS bersih: %s', claim => {
+    const r = V(claim);
+    expect(r.status).toBe('PASS');
+    expect(r.severity).toBe('LOW');
+  });
+
+  test.each([
+    'Resolusi kamera ultrawide turun menjadi 5 MP dari sebelumnya 8 MP dan baterai naik dari 4500 mAh menjadi 5000 mAh',
+    'Resolusi kamera turun dari 8 ke 5 MP dan baterai naik dari 4500 ke 5000 mAh',
+    'Kamera turun menjadi 5 MP dari sebelumnya 8 GB'
+  ])('guard, tetap HIGH atau tidak dinormalisasi: %s', claim => {
+    expect(V(claim).status).not.toBe('PASS');
+  });
+});
