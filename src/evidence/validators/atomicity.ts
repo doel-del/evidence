@@ -313,7 +313,30 @@ export const AtomicityValidator = {
     // fragmen lain yang dinormalisasi oleh aturan atomic lainnya.
     let claimForVariantPriceCheck = normalizedClaim;
 
-    
+        // Pola varian tambahan (v6.1): RAM tersirat atau disebut setelah angka,
+    // label penyimpanan sebelum/sesudah angka. Konteks varian TETAP wajib
+    // lewat hasLocalVariantContext, jadi klaim tanpa "varian"/"opsi" yang
+    // melekat tidak ikut dinormalisasi.
+    const GB_NUM = String.raw`\d+(?:[.,]\d+)?\s*gb`;
+    const STORAGE_LABEL =
+      String.raw`(?:rom|storage|penyimpan(?:an)?(?:\s+internal)?|memori(?:\s+internal)?|internal(?:\s+penyimpanan)?)`;
+    const VARIANT_FILL =
+      String.raw`(?:memiliki|dan|serta|dengan|tersedia|dalam|varian|kapasitas|sebesar|yaitu|adalah|untuk|dibekali|dilengkapi|opsi|kedua|pertama|ketiga|disepadankan|dipadukan|dipasangkan|disandingkan)`;
+
+    // "varian 8GB memiliki penyimpanan internal 256 GB"
+    // "varian 4 GB RAM dan internal 64 GB"
+    // "varian RAM 4 GB disepadankan dengan penyimpanan internal 64 GB"
+    const variantGbThenLabel = new RegExp(
+      String.raw`(?:\bram\s+)?\b${GB_NUM}\b(?:\s+ram\b)?(?:\s+${VARIANT_FILL}){0,8}\s+${STORAGE_LABEL}\s+${GB_NUM}\b`,
+      'i'
+    );
+
+    // "varian 4 GB RAM dan 64 GB internal"
+    const variantGbThenGbLabel = new RegExp(
+      String.raw`(?:\bram\s+)?\b${GB_NUM}\b(?:\s+ram\b)?(?:\s+${VARIANT_FILL}){0,8}\s+${GB_NUM}\s+${STORAGE_LABEL}\b`,
+      'i'
+    );
+
     const variantConfigPatterns: RegExp[] = [
       // RAM -> label penyimpanan:
       // "varian RAM 8 GB dan ROM 128 GB"
@@ -339,7 +362,11 @@ export const AtomicityValidator = {
       /\b\d+(?:[.,]\d+)?\s*gb\s*\/\s*\d+(?:[.,]\d+)?\s*gb\b/i,
 
       // Susunan angka-dulu: "varian 4 GB RAM / 64 GB penyimpanan internal"
-      /\b\d+(?:[.,]\d+)?\s*gb\s+ram\s*\/\s*\d+(?:[.,]\d+)?\s*gb(?:\s+(?:penyimpan(?:an)?(?:\s+internal)?|internal|rom|storage|memori(?:\s+internal)?))?/i
+      /\b\d+(?:[.,]\d+)?\s*gb\s+ram\s*\/\s*\d+(?:[.,]\d+)?\s*gb(?:\s+(?:penyimpan(?:an)?(?:\s+internal)?|internal|rom|storage|memori(?:\s+internal)?))?/i,
+
+      // v6.1
+      variantGbThenLabel,
+      variantGbThenGbLabel
     ];
 
     for (const pattern of variantConfigPatterns) {
@@ -530,6 +557,7 @@ export const AtomicityValidator = {
           pass: false,
           status: 'SUSPECT',
           rule: 'ATOMICITY',
+          code: 'VARIANT_PRICE_EXTRA_FACT',
           reason:
             'Price claim memuat fakta pengukuran independen di luar identitas varian',
           severity: 'HIGH'
@@ -540,6 +568,7 @@ export const AtomicityValidator = {
         pass: true,
         status: 'SUSPECT',
         rule: 'ATOMICITY',
+        code: 'VARIANT_PRICE',
         reason:
           'Price claim dengan identifikasi varian — satu proposisi harga',
         severity: 'MEDIUM'
@@ -565,6 +594,7 @@ export const AtomicityValidator = {
         pass: false,
         status: 'SUSPECT',
         rule: 'ATOMICITY',
+        code: 'FACT_OUTSIDE_FRAGMENT',
         reason: 'Fakta pengukuran independen berada di luar fragmen atomic yang dikenali',
         severity: 'HIGH'
       };
@@ -611,6 +641,7 @@ export const AtomicityValidator = {
         pass: true,
         status: 'SUSPECT',
         rule: 'ATOMICITY',
+        code: 'ALT_ATAU',
         reason: 'Multi-value dihubungkan dengan "atau" — kemungkinan alternatif penulisan nilai yang sama',
         severity: 'MEDIUM'
       };
@@ -632,6 +663,7 @@ export const AtomicityValidator = {
           pass: true,
           status: 'SUSPECT',
           rule: 'ATOMICITY',
+          code: 'COMPARATIVE',
           reason: 'Dua nilai satuan sama dalam klaim komparatif — satu metrik, dua objek pembanding',
           severity: 'MEDIUM'
         };
@@ -645,6 +677,7 @@ export const AtomicityValidator = {
         pass: false,
         status: 'SUSPECT',
         rule: 'ATOMICITY',
+        code: 'MULTI_VALUE',
         reason:
           'Multi-value dengan satuan terdeteksi — dua nilai berbeda dalam satu klaim',
         severity: 'HIGH'
@@ -663,6 +696,7 @@ export const AtomicityValidator = {
         pass: false,
         status: 'SUSPECT',
         rule: 'ATOMICITY',
+        code: 'OUTCOME_LIST',
         reason:
           'Daftar tiga atau lebih dampak/hasil pengamatan independen dalam satu klaim',
         severity: 'HIGH'
@@ -682,6 +716,7 @@ export const AtomicityValidator = {
         pass: true,
         status: 'SUSPECT',
         rule: 'ATOMICITY',
+        code: 'ENUMERATION',
         reason: hasNumberOrUnit
           ? 'Comma-list 3+ item dengan nilai numerik — enumeration (bukan compound faktual)'
           : 'Comma-list 3+ item — enumeration (bukan compound faktual)',
@@ -724,6 +759,7 @@ export const AtomicityValidator = {
              pass: false,
              status: 'SUSPECT',
              rule: 'ATOMICITY',
+             code: 'CHIPSET_PLUS_FACT',
              reason:
               'Identitas chipset dan fakta spesifikasi terukur merupakan dua fakta independen',
              severity: 'HIGH'
@@ -738,6 +774,7 @@ export const AtomicityValidator = {
             pass: false,
             status: 'SUSPECT',
             rule: 'ATOMICITY',
+            code: 'CONJ_NUMERIC',
             reason:
               'Dua nilai numerik atau lebih dihubungkan dengan "dan" — compound spesifikasi',
             severity: 'HIGH'
@@ -755,6 +792,7 @@ export const AtomicityValidator = {
         pass: true,
         status: 'SUSPECT',
         rule: 'ATOMICITY',
+        code: 'COMMA_CLAUSE',
         reason: 'Comma-list 2 item, perlu review manual',
         severity: 'MEDIUM'
       };
@@ -765,6 +803,7 @@ export const AtomicityValidator = {
         pass: true,
         status: 'SUSPECT',
         rule: 'ATOMICITY',
+        code: 'CONJ_LIGHT',
         reason: 'Indikasi compound ringan, perlu review manual',
         severity: 'MEDIUM'
       };
@@ -786,6 +825,7 @@ export const AtomicityValidator = {
         pass: true,
         status: 'SUSPECT',
         rule: 'ATOMICITY',
+        code: 'ADVERSATIVE',
         reason: 'Klausa kontras/adversatif memuat lebih dari satu kondisi atau penilaian; perlu review manual',
         severity: 'MEDIUM'
       };
