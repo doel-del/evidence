@@ -861,3 +861,60 @@ describe('ATOMICITY Batch 2: comparative guard — hasil audit', () => {
     expect(result.severity).toBe('HIGH');
   });
 });
+
+describe('ATOMICITY v6.1: konfigurasi varian dengan RAM tersirat / susunan baru', () => {
+  // Klaim nyata dari atom-v61.log (semua sah, satu proposisi)
+  test.each([
+    'Samsung Galaxy A27 5G varian 8GB memiliki penyimpanan internal 256 GB',
+    'Samsung Galaxy A57 5G varian 8GB memiliki penyimpanan internal 256 GB',
+    'Samsung Galaxy A57 5G varian 12GB memiliki penyimpanan internal 256 GB',
+    'Samsung Galaxy A57 5G varian 12 GB memiliki penyimpanan internal 256 GB',
+    'Samsung Galaxy A08 varian RAM 4 GB kedua memiliki penyimpanan internal 128 GB',
+    'Samsung Galaxy A07s varian RAM 4 GB disepadankan dengan penyimpanan internal 64 GB',
+    'Samsung Galaxy A08 varian 4 GB RAM dan internal 64 GB',
+    'Samsung Galaxy A07 4G varian 4 GB RAM dan 64 GB internal'
+  ])('PASS: konfigurasi varian non-harga: %s', claim => {
+    const r = V(claim);
+    expect(r.pass).toBe(true);
+    expect(r.status).toBe('PASS');
+    expect(r.severity).toBe('LOW');
+  });
+
+  test.each([
+    'Harga normal Samsung Galaxy A08 varian 4 GB RAM dan internal 64 GB adalah Rp2.999.000',
+    'Harga promo Samsung Galaxy A08 varian 4 GB RAM dan internal 64 GB turun menjadi Rp2.899.000',
+    'Harga normal Samsung Galaxy A07 4G varian 4 GB RAM dan 64 GB internal adalah Rp2.499.000',
+    'Harga promo Samsung Galaxy A07 4G varian 4 GB RAM dan 128 GB internal adalah Rp2.599.000',
+    'Harga normal Samsung Galaxy A07 4G varian 6 GB RAM dan 128 GB internal adalah Rp3.299.000'
+  ])('MEDIUM VARIANT_PRICE: klaim harga varian: %s', claim => {
+    const r = V(claim);
+    expect(r.pass).toBe(true);
+    expect(r.status).toBe('SUSPECT');
+    expect(r.severity).toBe('MEDIUM');
+    expect(r.code).toBe('VARIANT_PRICE');
+  });
+
+  // GUARD: tidak boleh melonggar
+  test.each([
+    'RAM 4 GB dan internal 64 GB',
+    '4 GB RAM dan 64 GB internal',
+    'Samsung Galaxy A27 5G memiliki 8GB memori dan penyimpanan internal 256 GB dan baterai 5000 mAh',
+    'Samsung Galaxy A27 memiliki varian warna hitam memiliki 4 GB RAM dan 64 GB internal',
+    'Samsung Galaxy A27 memiliki opsi warna hitam, RAM 8 GB dan storage 256 GB',
+    'Samsung Galaxy A27 tersedia dalam varian warna hitam. RAM 8 GB dan storage 256 GB'
+  ])('HIGH: tanpa konteks varian yang melekat: %s', claim => {
+    const r = V(claim);
+    expect(r.pass).toBe(false);
+    expect(r.severity).toBe('HIGH');
+  });
+
+  test('guard: fakta independen di klaim non-harga tetap HIGH', () => {
+    const r = V('Samsung Galaxy A08 varian 4 GB RAM dan internal 64 GB dan baterai 5000 mAh');
+    expect(r.severity).toBe('HIGH');
+  });
+
+  test('guard: fakta independen di klaim harga tetap HIGH', () => {
+    const r = V('Harga Samsung Galaxy A08 varian 4 GB RAM dan internal 64 GB adalah Rp2.999.000 dan baterai 5000 mAh');
+    expect(r.severity).toBe('HIGH');
+  });
+});
